@@ -1,3 +1,10 @@
+## [7.2.17](https://github.com/netbull/MediaBundle/compare/v7.2.16...v7.2.17) (2026-11-03)
+
+
+### Bug Fixes
+
+* **provider:** keep the upload's extension when libmagic has no verdict ([08580af](https://github.com/netbull/MediaBundle/commit/08580af538cd47365f2c57784a0f9c22605fa148))
+
 ## [7.2.16](https://github.com/netbull/MediaBundle/compare/v7.2.15...v7.2.16) (2026-10-30)
 
 
