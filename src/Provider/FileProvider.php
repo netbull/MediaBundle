@@ -24,11 +24,33 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\Mime\MimeTypes;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 
 class FileProvider extends BaseProvider
 {
+    /**
+     * Sniffer verdicts that carry no format of their own: the upload's extension may refine them.
+     */
+    private const array GENERIC_MIME_TYPES = ['text/plain', 'application/octet-stream'];
+
+    /**
+     * Mime types browsers execute or render as markup. The upload's extension never promotes a
+     * generically sniffed body to one of these: a text/plain body named .html would otherwise be
+     * served as HTML from the CDN. Real HTML, SVG and XML are sniffed positively anyway.
+     */
+    private const array ACTIVE_CONTENT_MIME_TYPES = [
+        'text/html',
+        'application/xhtml+xml',
+        'image/svg+xml',
+        'text/javascript',
+        'application/javascript',
+        'application/x-javascript',
+        'text/xml',
+        'application/xml',
+    ];
+
     protected ?S3Gateway $gateway = null;
 
     public function __construct(
@@ -193,6 +215,11 @@ class FileProvider extends BaseProvider
      * only when it positively matches at least one configured allow-list; anything that
      * matches neither (e.g. .php, .svg, .html disguised as an image, executables) is rejected.
      *
+     * The upload's own extension counts only in the narrow case resolveClientExtension()
+     * accepts: the sniffer saw plain text or bytes and the uploader named an allowed format of
+     * the same family. A one-column phone list sniffs as text/plain, and a provider that allows
+     * only csv must still take it.
+     *
      * @throws RuntimeException when the file matches none of the configured allow-lists
      */
     protected function validateBinaryContent(MediaInterface $media): void
@@ -214,9 +241,8 @@ class FileProvider extends BaseProvider
             && null !== $mimeType
             && \in_array($mimeType, $this->allowedMimeTypes, true);
 
-        $extensionAllowed = [] !== $this->allowedExtensions
-            && null !== $extension
-            && \in_array(strtolower($extension), array_map('strtolower', $this->allowedExtensions), true);
+        $extensionAllowed = $this->isAllowedExtension($extension)
+            || null !== $this->resolveClientExtension($binaryContent, $mimeType);
 
         if (!$mimeAllowed && !$extensionAllowed) {
             throw new RuntimeException(\sprintf(
@@ -314,9 +340,72 @@ class FileProvider extends BaseProvider
         $file->setContent(file_get_contents($contents), $metadata);
     }
 
+    /**
+     * The name the file is stored under: a unique id plus the extension resolveStoredExtension()
+     * picks. Downstream code keys off that extension (resizers, thumbnail paths, the contact
+     * import parser), so it has to name the format the uploader meant.
+     */
     protected function generateReferenceName(MediaInterface $media): string
     {
-        return $this->generateMediaUniqId($media) . '.' . $media->getBinaryContent()->guessExtension();
+        $binaryContent = $media->getBinaryContent();
+        $extension = $binaryContent instanceof SymfonyFile ? $this->resolveStoredExtension($binaryContent) : '';
+
+        return $this->generateMediaUniqId($media) . ('' === $extension ? '' : '.' . $extension);
+    }
+
+    /**
+     * The sniffed extension, unless the upload's own may stand in for it (see
+     * resolveClientExtension()). Empty when neither is known.
+     */
+    protected function resolveStoredExtension(SymfonyFile $file): string
+    {
+        return $this->resolveClientExtension($file, $file->getMimeType()) ?? $file->guessExtension() ?? '';
+    }
+
+    /**
+     * The upload's own extension, lowercased, when it should name the stored file; null when the
+     * sniffed one should.
+     *
+     * libmagic knows a CSV only by commas, two or more columns and identical field counts on
+     * every line: a one-column phone list or a semicolon-separated export is "text/plain" to it,
+     * was stored as .txt, and consumers keying off the extension could not open it. The client
+     * extension therefore wins when ALL of these hold:
+     *  - the provider has an allow-list and the extension is on it (providers without one keep
+     *    trusting the sniffer alone);
+     *  - the sniffer had no real verdict: text/plain, application/octet-stream or nothing;
+     *  - the extension's primary mime type is in the sniffed family (text/csv for text/plain,
+     *    anything for bytes) and is not markup or script a browser would execute.
+     * A positive verdict always stands, even one that disagrees with the filename: a CSV renamed
+     * to .xls stays .txt, a PNG named .jpg stays .png.
+     */
+    protected function resolveClientExtension(SymfonyFile $file, ?string $sniffedMimeType): ?string
+    {
+        $extension = strtolower($file instanceof UploadedFile ? $file->getClientOriginalExtension() : $file->getExtension());
+        if (!$this->isAllowedExtension($extension)) {
+            return null;
+        }
+
+        if (null !== $sniffedMimeType && !\in_array($sniffedMimeType, self::GENERIC_MIME_TYPES, true)) {
+            return null;
+        }
+
+        $primaryMimeType = MimeTypes::getDefault()->getMimeTypes($extension)[0] ?? null;
+        if (null === $primaryMimeType || \in_array($primaryMimeType, self::ACTIVE_CONTENT_MIME_TYPES, true)) {
+            return null;
+        }
+
+        if ('text/plain' === $sniffedMimeType && !str_starts_with($primaryMimeType, 'text/')) {
+            return null;
+        }
+
+        return $extension;
+    }
+
+    private function isAllowedExtension(?string $extension): bool
+    {
+        return null !== $extension
+            && '' !== $extension
+            && \in_array(strtolower($extension), array_map('strtolower', $this->allowedExtensions), true);
     }
 
     protected function generateMediaUniqId(MediaInterface $media): string

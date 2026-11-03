@@ -79,6 +79,15 @@ for a full, annotated example (multiple contexts, S3, signed URLs, custom strate
 > **Upload restrictions** — each provider's `allowed_extensions` / `allowed_mime_types` are
 > enforced on upload using the file's **sniffed** content (not the client-supplied name/type).
 > A file is accepted only if it matches at least one of the configured lists.
+>
+> **Stored file extension** — the stored name normally takes the sniffed extension too. The
+> upload's own extension (lowercased) is used instead only when the provider has an
+> `allowed_extensions` list containing it, the sniffer had no real verdict (`text/plain`,
+> `application/octet-stream`), and the extension's mime type is in the same family and is not
+> markup or script (`html`, `svg`, `js`, `xml`). This keeps a one-column or semicolon-separated
+> `.csv` (which libmagic can only call `text/plain`) stored as `.csv` instead of `.txt`, so code
+> reading the format from the extension sees what the uploader meant. A positive verdict always
+> stands: a CSV renamed to `.xls` is stored as `.txt`.
 
 > **S3 ACL** — default to `acl: private` and serve public assets through the CDN; a `public-read`
 > ACL makes objects world-readable and bypasses the bundle's download/view security strategies.
