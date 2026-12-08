@@ -1,3 +1,9 @@
+## [7.2.18](https://github.com/netbull/MediaBundle/compare/v7.2.17...v7.2.18) (2026-12-08)
+
+### Bug Fixes
+
+* **deps:** allow doctrine/collections 3 ([82440a5](https://github.com/netbull/MediaBundle/commit/82440a51d14cd871e4db452ec95843a1e59c634f))
+
 ## [7.2.17](https://github.com/netbull/MediaBundle/compare/v7.2.16...v7.2.17) (2026-11-03)
 
 
