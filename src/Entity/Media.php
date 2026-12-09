@@ -43,7 +43,10 @@ class Media implements MediaInterface
     #[ORM\Column(type: 'integer', nullable: true)]
     private ?int $height = null;
 
-    #[ORM\Column(type: 'decimal', nullable: true)]
+    // The duration of a video, in seconds. Precision and scale are written out: DBAL 3 assumed
+    // (10, 0) for a decimal that named none, and DBAL 4 refuses to build a column from one. These
+    // are the values every existing table was made with, so no table changes.
+    #[ORM\Column(type: 'decimal', precision: 10, scale: 0, nullable: true)]
     private ?string $length = null;
 
     #[ORM\Column(type: 'integer', nullable: true)]
