@@ -1,3 +1,9 @@
+## [7.2.19](https://github.com/netbull/MediaBundle/compare/v7.2.18...v7.2.19) (2026-12-09)
+
+### Bug Fixes
+
+* **orm:** the length of a media states its precision, so DBAL 4 can build its table ([80d8c39](https://github.com/netbull/MediaBundle/commit/80d8c3972794d605a4fbc6199b98172729d6d07e))
+
 ## [7.2.18](https://github.com/netbull/MediaBundle/compare/v7.2.17...v7.2.18) (2026-12-08)
 
 ### Bug Fixes
